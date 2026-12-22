@@ -1,0 +1,144 @@
+x-app-environment: &app-environment
+  APP_ENV: ${APP_ENV:-development}
+  APP_DEBUG: ${APP_DEBUG:-true}
+  APP_HOST: 0.0.0.0
+  APP_PORT: 8000
+  LOG_LEVEL: ${LOG_LEVEL:-INFO}
+  SECRET_KEY: ${SECRET_KEY:?Set SECRET_KEY in .env}
+  DATABASE_URL: postgresql://${POSTGRES_USER:-lit_user}:${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}@postgres:5432/${POSTGRES_DB:-literature_intelligence}
+  REDIS_URL: redis://redis:6379/0
+  NEO4J_URI: bolt://neo4j:7687
+  NEO4J_USER: ${NEO4J_USER:-neo4j}
+  NEO4J_PASSWORD: ${NEO4J_PASSWORD:?Set NEO4J_PASSWORD in .env}
+  CHROMA_DB_DIR: /app/data/chromadb
+  CHROMA_HOST: chromadb
+  CHROMA_PORT: 8000
+  GROBID_URL: http://grobid:8070
+  OLLAMA_URL: http://ollama:11434
+  OLLAMA_MODEL: ${OLLAMA_MODEL:-llama3.1:8b}
+  BERTOPIC_MODEL_DIR: /app/data/bertopic
+  EXPORT_DIR: /app/exports
+
+services:
+  postgres:
+    image: postgres:15-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-lit_user}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}
+      POSTGRES_DB: ${POSTGRES_DB:-literature_intelligence}
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    ports:
+      - "5432:5432"
+
+  redis:
+    image: redis:7-alpine
+    restart: unless-stopped
+    command: ["redis-server", "--save", "60", "1", "--appendonly", "yes"]
+    ports:
+      - "6379:6379"
+
+  neo4j:
+    image: neo4j:5.11.0
+    restart: unless-stopped
+    environment:
+      NEO4J_AUTH: "${NEO4J_USER:-neo4j}/${NEO4J_PASSWORD:?Set NEO4J_PASSWORD in .env}"
+      NEO4J_dbms_default__listen__address: 0.0.0.0
+      NEO4J_dbms_default__advertised__address: localhost
+    volumes:
+      - neo4jdata:/data
+      - neo4jlogs:/logs
+      - neo4jimport:/var/lib/neo4j/import
+      - neo4jplugins:/plugins
+    ports:
+      - "7474:7474"
+      - "7687:7687"
+
+  chromadb:
+    image: ghcr.io/chroma-core/chroma:1.5.9
+    restart: unless-stopped
+    environment:
+      IS_PERSISTENT: "TRUE"
+      PERSIST_DIRECTORY: /data
+    volumes:
+      - chromadb:/data
+    ports:
+      - "8001:8000"
+
+  grobid:
+    image: lfoppiano/grobid:0.7.3
+    restart: unless-stopped
+    ports:
+      - "8070:8070"
+    depends_on:
+      - postgres
+
+  ollama:
+    image: ollama/ollama:latest
+    restart: unless-stopped
+    ports:
+      - "11434:11434"
+    environment:
+      - OLLAMA_HOST=0.0.0.0
+      - OLLAMA_PORT=11434
+    volumes:
+      - ollama:/root/.ollama
+
+  api:
+    build:
+      context: .
+      dockerfile: services/api/Dockerfile
+    restart: unless-stopped
+    environment: *app-environment
+    ports:
+      - "8000:8000"
+    volumes:
+      - uploads:/tmp
+      - exports:/app/exports
+      - bertopic:/app/data/bertopic
+    depends_on:
+      - postgres
+      - redis
+      - neo4j
+      - chromadb
+      - grobid
+      - ollama
+
+  worker:
+    build:
+      context: .
+      dockerfile: services/worker/Dockerfile
+    restart: unless-stopped
+    environment: *app-environment
+    volumes:
+      - uploads:/tmp
+      - exports:/app/exports
+      - bertopic:/app/data/bertopic
+    depends_on:
+      - redis
+      - postgres
+
+  dashboard:
+    build:
+      context: .
+      dockerfile: services/dashboard/Dockerfile
+    restart: unless-stopped
+    environment:
+      API_BASE_URL: http://api:8000/api/v1
+    ports:
+      - "8501:8501"
+    depends_on:
+      - api
+
+volumes:
+  pgdata:
+  neo4jdata:
+  neo4jlogs:
+  neo4jimport:
+  neo4jplugins:
+  chromadb:
+  ollama:
+  uploads:
+  exports:
+  bertopic:

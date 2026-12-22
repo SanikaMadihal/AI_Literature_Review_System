@@ -1,0 +1,44 @@
+# Python environments and packaging
+.venv/
+venv/
+env/
+__pycache__/
+*.py[cod]
+*.egg-info/
+build/
+dist/
+
+# Local configuration and credentials
+.env
+.env.*
+!.env.example
+
+# Test and coverage output
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.tox/
+.coverage
+.coverage.*
+htmlcov/
+/test_literature.db
+
+# Local databases, model state, and generated exports
+/data/chromadb/
+/data/bertopic/
+/data/models/
+/models/
+/exports/*
+
+# Scratch files and editor state
+/scratch/
+.idea/
+.vscode/
+*.log
+
+# Notebook checkpoints
+.ipynb_checkpoints/
+
+# Large model artifacts
+*.safetensors
+*.ckpt
